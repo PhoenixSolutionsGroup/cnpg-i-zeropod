@@ -13,6 +13,10 @@ image:
 # gRPC listen port (standard for CNPG-I plugins)
 port: 9090
 
+reconcilerHooks:
+  # Seconds between reconcile requeues while every instance of a cluster is SCALED_DOWN.
+  requeueAfterSeconds: 30
+
 serviceAccount:
   create: true
   # Override the generated name

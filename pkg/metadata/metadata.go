@@ -9,7 +9,7 @@ const PluginName = "cnpg-i-zeropod.io"
 // Data is the metadata of this plugin.
 var Data = identity.GetPluginMetadataResponse{
 	Name:          PluginName,
-	Version:       "0.1.0",
+	Version:       "0.1.1",
 	DisplayName:   "CNPG Zeropod Scale-to-Zero",
 	Description:   "Injects zeropod runtime class and annotations into CNPG pods for CRIU-based scale-to-zero",
 	ProjectUrl:    "https://github.com/cnpg-i-zeropod/cnpg-i-zeropod",

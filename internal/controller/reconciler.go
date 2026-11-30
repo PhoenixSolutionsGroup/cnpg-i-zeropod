@@ -15,31 +15,8 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/predicate"
-)
 
-const (
-	// Zeropod status label prefix set by the zeropod-manager DaemonSet.
-	// Full label is status.zeropod.ctrox.dev/<container-name>.
-	labelZeropodStatusPrefix = "status.zeropod.ctrox.dev/"
-
-	// CNPG labels/annotations.
-	labelCNPGCluster    = "cnpg.io/cluster"
-	labelCNPGPodRole    = "cnpg.io/podRole"
-	labelCNPGPoolerName = "cnpg.io/poolerName"
-
-	// cnpg.io/fencedInstances is a JSON array of pod names that CNPG should
-	// treat as "expected unavailable". Fenced instances report
-	// MightBeUnavailable=true, so the reconciler skips them when waiting for
-	// pods to be ready — allowing failover and other operations to proceed
-	// while checkpointed instances are idle.
-	annotationFencedInstances = "cnpg.io/fencedInstances"
-
-	// Zeropod annotation used to identify managed pods.
-	annotationZeropodPortsMap = "zeropod.ctrox.dev/ports-map"
-
-	// Zeropod status values.
-	statusScaledDown = "SCALED_DOWN"
-	statusRunning    = "RUNNING"
+	"github.com/cnpg-i-zeropod/cnpg-i-zeropod/internal/zeropod"
 )
 
 // Reconciler watches pods with zeropod status labels and:
@@ -55,12 +32,12 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager) error {
 		For(&corev1.Pod{}).
 		WithEventFilter(predicate.NewPredicateFuncs(func(obj client.Object) bool {
 			labels := obj.GetLabels()
-			_, hasCNPG := labels[labelCNPGCluster]
+			_, hasCNPG := labels[zeropod.LabelCluster]
 			if !hasCNPG {
 				return false
 			}
 			annotations := obj.GetAnnotations()
-			_, hasZeropod := annotations[annotationZeropodPortsMap]
+			_, hasZeropod := annotations[zeropod.AnnotationPortsMap]
 			return hasZeropod
 		})).
 		Complete(r)
@@ -75,7 +52,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
 
-	clusterName := pod.Labels[labelCNPGCluster]
+	clusterName := pod.Labels[zeropod.LabelCluster]
 	if clusterName == "" {
 		return ctrl.Result{}, nil
 	}
@@ -83,15 +60,15 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	// Find the zeropod status label (status.zeropod.ctrox.dev/<container>).
 	var phase string
 	for k, v := range pod.Labels {
-		if strings.HasPrefix(k, labelZeropodStatusPrefix) {
+		if strings.HasPrefix(k, zeropod.StatusLabelPrefix) {
 			phase = v
 			break
 		}
 	}
 
 	// Pooler pods only need their service patched for publishNotReadyAddresses.
-	if pod.Labels[labelCNPGPodRole] == "pooler" {
-		if phase == statusScaledDown {
+	if pod.Labels[zeropod.LabelPodRole] == zeropod.PodRolePooler {
+		if phase == zeropod.StatusScaledDown {
 			return ctrl.Result{}, r.ensurePoolerPublishNotReadyAddresses(ctx, logger, pod)
 		}
 		return ctrl.Result{}, nil
@@ -106,9 +83,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Resu
 	}
 
 	switch phase {
-	case statusScaledDown:
+	case zeropod.StatusScaledDown:
 		return r.onScaledDown(ctx, logger, pod, cluster)
-	case statusRunning:
+	case zeropod.StatusRunning:
 		return r.onRunning(ctx, logger, pod, cluster)
 	}
 
@@ -215,7 +192,7 @@ func (s *fencedSet) isEmpty() bool {
 
 // getFencedInstances parses the cnpg.io/fencedInstances annotation.
 func getFencedInstances(cluster *cnpgv1.Cluster) (*fencedSet, error) {
-	raw := cluster.Annotations[annotationFencedInstances]
+	raw := cluster.Annotations[zeropod.AnnotationFencedInstances]
 	if raw == "" {
 		return &fencedSet{}, nil
 	}
@@ -233,13 +210,13 @@ func (r *Reconciler) setFencedInstances(ctx context.Context, cluster *cnpgv1.Clu
 		cluster.Annotations = map[string]string{}
 	}
 	if fenced.isEmpty() {
-		delete(cluster.Annotations, annotationFencedInstances)
+		delete(cluster.Annotations, zeropod.AnnotationFencedInstances)
 	} else {
 		data, err := json.Marshal(fenced.items)
 		if err != nil {
 			return fmt.Errorf("marshaling fencedInstances: %w", err)
 		}
-		cluster.Annotations[annotationFencedInstances] = string(data)
+		cluster.Annotations[zeropod.AnnotationFencedInstances] = string(data)
 	}
 	if err := r.Patch(ctx, cluster, patch); err != nil {
 		return fmt.Errorf("updating fencedInstances: %w", err)
@@ -332,7 +309,7 @@ func (r *Reconciler) ensurePublishNotReadyAddresses(ctx context.Context, logger 
 // publishNotReadyAddresses: true, so checkpointed pgbouncer pods remain in
 // service endpoints and can be woken by incoming TCP connections.
 func (r *Reconciler) ensurePoolerPublishNotReadyAddresses(ctx context.Context, logger log.Logger, pod *corev1.Pod) error {
-	poolerName := pod.Labels[labelCNPGPoolerName]
+	poolerName := pod.Labels[zeropod.LabelPoolerName]
 	if poolerName == "" {
 		return nil
 	}

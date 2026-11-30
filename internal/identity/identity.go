@@ -22,24 +22,24 @@ func (Implementation) GetPluginMetadata(
 	return &metadata.Data, nil
 }
 
-// GetPluginCapabilities returns the plugin's capabilities.
-// We only advertise the lifecycle service — we intercept pod creation
-// to inject zeropod runtime class and annotations.
 func (Implementation) GetPluginCapabilities(
 	context.Context,
 	*identity.GetPluginCapabilitiesRequest,
 ) (*identity.GetPluginCapabilitiesResponse, error) {
 	return &identity.GetPluginCapabilitiesResponse{
 		Capabilities: []*identity.PluginCapability{
-			{
-				Type: &identity.PluginCapability_Service_{
-					Service: &identity.PluginCapability_Service{
-						Type: identity.PluginCapability_Service_TYPE_LIFECYCLE_SERVICE,
-					},
-				},
-			},
+			serviceCapability(identity.PluginCapability_Service_TYPE_LIFECYCLE_SERVICE),
+			serviceCapability(identity.PluginCapability_Service_TYPE_RECONCILER_HOOKS),
 		},
 	}, nil
+}
+
+func serviceCapability(capabilityType identity.PluginCapability_Service_Type) *identity.PluginCapability {
+	return &identity.PluginCapability{
+		Type: &identity.PluginCapability_Service_{
+			Service: &identity.PluginCapability_Service{Type: capabilityType},
+		},
+	}
 }
 
 // Probe returns the plugin's health status.

@@ -30,6 +30,9 @@ spec:
             - --server-key=/server/tls.key
             - --client-cert=/client/tls.crt
             - --server-address=:{{ .Values.port }}
+          env:
+            - name: ZEROPOD_REQUEUE_AFTER_SECONDS
+              value: {{ .Values.reconcilerHooks.requeueAfterSeconds | quote }}
           ports:
             - name: grpc
               containerPort: {{ .Values.port }}
