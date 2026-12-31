@@ -5,7 +5,7 @@ resources:
 images:
   - name: ghcr.io/ctrox/zeropod-installer
     newName: ghcr.io/phoenixsolutionsgroup/zeropod-installer
-    newTag: dev-731ab1b
+    newTag: dev-d22b16f
   - name: ghcr.io/ctrox/zeropod-manager
     newName: ghcr.io/phoenixsolutionsgroup/zeropod-manager
     newTag: dev
